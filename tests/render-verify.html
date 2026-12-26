@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KattyBB 渲染自动化验证</title>
+<style>
+  body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; margin: 0; background: #faf8f7; color: #443a3e; }
+  header { padding: 16px 24px; background: #fff; border-bottom: 1px solid #eee; position: sticky; top: 0; }
+  header h1 { font-size: 18px; margin: 0 0 4px; }
+  header p { margin: 0; font-size: 12px; color: #9a8f93; }
+  #summary { font-weight: 700; }
+  #summary.ok { color: #2e7d32; }
+  #summary.bad { color: #c62828; }
+  table { border-collapse: collapse; width: calc(100% - 48px); margin: 16px 24px; background: #fff; font-size: 13px; }
+  th, td { border: 1px solid #eee; padding: 6px 10px; text-align: left; vertical-align: top; }
+  th { background: #f5f2f1; }
+  td.pass { color: #2e7d32; font-weight: 700; }
+  td.fail { color: #c62828; font-weight: 700; }
+  iframe { width: calc(100% - 48px); height: 420px; margin: 0 24px 24px; border: 1px solid #ddd; border-radius: 8px; background: #fff; }
+  button { margin-left: 12px; padding: 6px 14px; border: 1px solid #e8859b; color: #e8859b; background: #fff; border-radius: 8px; cursor: pointer; }
+</style>
+</head>
+<body>
+<header>
+  <h1>KattyBB 渲染自动化验证 <button id="rerun">重新运行</button></h1>
+  <p>iframe 加载真实 index.html，注入全量 Markdown 后断言预览 DOM。已禁用 iframe 内持久化，不会改动本地草稿。</p>
+  <p id="summary">运行中…</p>
+</header>
+<table id="results">
+  <thead><tr><th style="width:40px">#</th><th style="width:220px">检查项</th><th style="width:70px">结果</th><th>说明</th></tr></thead>
+  <tbody></tbody>
+</table>
+<iframe id="app" src="../index.html"></iframe>
+<script>
+var TEST_MD = [
+  '# H1 标题', '## H2 标题', '### H3 标题', '#### H4', '##### H5', '###### H6', '',
+  '## 重名标题', '', '## 重名标题', '',
+  '[TOC]', '',
+  '**加粗** *斜体* ~~删除~~ ==高亮== <kbd>Ctrl</kbd> `行内代码`', '',
+  '[链接](https://example.com) ![图片alt](https://example.com/a.png)', '',
+  '| 列A | 列B |', '| --- | --- |', '| 1 | 2 |', '| 3 | 4 |', '',
+  '- [ ] 未完成任务', '- [x] 已完成任务', '',
+  '> 引用块', '',
+  '> [!NOTE]', '> 提示内容', '',
+  '```js', 'var a = 1;', '```', '',
+  '```mermaid', 'graph TD; A[Start]-->B[End];', '```', '',
+  '行内公式 $E=mc^2$ 结束', '',
+  '$$', '\\int_0^1 x^2 dx', '$$', '',
+  '脚注引用[^1]', '',
+  '[^1]: 脚注内容', '',
+  '<iframe src="https://example.com/embed" width="560" height="315"></iframe>', '',
+  '---', '',
+  '<svg/onload=alert(1)>', '<img src=x onerror=alert(1)>', '[bad](javascript:alert(1))', ''
+].join('\n');
+
+function run() {
+  var iframe = document.getElementById('app');
+  var win = iframe.contentWindow;
+  var tbody = document.querySelector('#results tbody');
+  tbody.innerHTML = '';
+  var summary = document.getElementById('summary');
+  summary.textContent = '运行中…';
+  summary.className = '';
+
+  // 禁用 iframe 内持久化，保护用户本地草稿
+  win.saveToStorage = function(){};
+  win.flushSaveToStorage = function(){};
+  win.persistTabs = function(){};
+
+  win.editor.value = TEST_MD;
+  win.updatePreviewNow();
+
+  var checks = [];
+  function add(name, fn) { checks.push({ name: name, fn: fn }); }
+  var P = function(){ return win.document.getElementById('preview'); };
+
+  add('六级标题 + id', function(){ var h = P().querySelectorAll('h1,h2,h3,h4,h5,h6'); return h.length >= 6 && P().querySelector('h1').id; });
+  add('目录 TOC 生成', function(){ var t = P().querySelector('.toc'); return t && t.querySelectorAll('a').length >= 6; });
+  add('重名标题 id 唯一', function(){
+    var hs = P().querySelectorAll('h1,h2,h3,h4,h5,h6');
+    var ids = {}, dup = P().querySelectorAll('h2[id="重名标题"], h2[id="重名标题-1"]');
+    for (var i = 0; i < hs.length; i++) { if (!hs[i].id || ids[hs[i].id]) return false; ids[hs[i].id] = true; }
+    return dup.length === 2;
+  });
+  add('正文 [TOC] 重名链接指向唯一 id', function(){
+    var as = P().querySelectorAll('.toc a[href^="#重名标题"]');
+    return as.length === 2 && as[0].getAttribute('href') === '#重名标题' && as[1].getAttribute('href') === '#重名标题-1';
+  });
+  add('悬浮目录重名链接指向唯一 id', function(){
+    var as = win.document.querySelectorAll('.toc-float-content a[href^="#重名标题"]');
+    return as.length === 2 && as[0].getAttribute('href') !== as[1].getAttribute('href');
+  });
+  add('导出目录重名链接指向唯一 id', function(){
+    var tmp = win.document.createElement('div');
+    tmp.innerHTML = win.buildExportTocList(P().innerHTML);
+    var as = tmp.querySelectorAll('a[href^="#重名标题"]');
+    return as.length === 2 && as[0].getAttribute('href') !== as[1].getAttribute('href');
+  });
+  add('重名跳转定位到第二次出现', function(){
+    var hs = P().querySelectorAll('h2[id^="重名标题"]');
+    return hs.length === 2 && win.findHeadingBySlug('重名标题', 1) === hs[1];
+  });
+  add('悬浮目录点击后自动收起', function(){
+    var btn = win.document.getElementById('tocFloatBtn');
+    var a = win.document.querySelector('#tocFloatContent a');
+    if (!a) return false;
+    btn.classList.add('open');
+    a.click();
+    return !btn.classList.contains('open');
+  });
+  add('目录面板内按下不启动拖拽/指针捕获', function(){
+    var btn = win.document.getElementById('tocFloatBtn');
+    var a = win.document.querySelector('#tocFloatContent a');
+    if (!a || !btn.setPointerCapture) return false;
+    var called = false;
+    var orig = btn.setPointerCapture;
+    btn.setPointerCapture = function(){ called = true; };
+    a.dispatchEvent(new win.MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    btn.setPointerCapture = orig;
+    return !called;
+  });
+  add('加粗/斜体/删除', function(){ return P().querySelector('strong') && P().querySelector('em') && P().querySelector('del,s'); });
+  add('高亮 mark', function(){ return !!P().querySelector('mark'); });
+  add('kbd', function(){ return !!P().querySelector('kbd'); });
+  add('行内代码', function(){ return !!P().querySelector('code'); });
+  add('链接 href', function(){ var a = P().querySelector('a[href="https://example.com"]'); return !!a; });
+  add('图片 src/alt', function(){ var i = P().querySelector('img'); return i && i.getAttribute('alt') === '图片alt'; });
+  add('表格', function(){ var t = P().querySelector('table'); return t && t.querySelectorAll('tbody tr').length === 2; });
+  add('任务列表勾选', function(){ return P().querySelectorAll('input[type=checkbox]').length === 2; });
+  add('引用块', function(){ return !!P().querySelector('blockquote'); });
+  add('GitHub Alert', function(){ return !!P().querySelector('.alert, .md-alert, .markdown-alert'); });
+  add('围栏代码块', function(){ return !!P().querySelector('pre.md-fences, pre'); });
+  add('代码语言标签', function(){ return !!P().querySelector('.code-lang-label'); });
+  add('mermaid 渲染 SVG', function(){ return !!P().querySelector('.mermaid svg'); });
+  add('行内公式 KaTeX', function(){ return !!P().querySelector('.katex-inline, .katex'); });
+  add('块级公式 KaTeX', function(){ return !!P().querySelector('.katex-block'); });
+  add('脚注引用', function(){ return !!P().querySelector('.footnote-ref, sup[id^=fnref]'); });
+  add('脚注列表', function(){ return !!P().querySelector('.footnotes, .footnote-item'); });
+  add('iframe 保留', function(){ var f = P().querySelector('iframe'); return f && f.getAttribute('src') === 'https://example.com/embed'; });
+  add('水平线 hr', function(){ return !!P().querySelector('hr'); });
+  add('XSS: 无 onload/onerror', function(){ return !P().querySelector('[onload],[onerror]'); });
+  add('XSS: 无 javascript: 链接', function(){ var bad = P().querySelectorAll('a[href]'); for (var i=0;i<bad.length;i++){ if (/^javascript:/i.test(bad[i].getAttribute('href'))) return false; } return true; });
+  add('XSS: svg onload 被剥离', function(){ return !P().querySelector('svg[onload], [onload]'); });
+
+  add('全局拖放显示遮罩', function(){
+    if (!win.DataTransfer || !win.DragEvent) return false;
+    var dt = new win.DataTransfer();
+    dt.items.add(new win.File(['x'], 'a.md'));
+    win.document.body.dispatchEvent(new win.DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    var ov = win.document.getElementById('globalDropOverlay');
+    var ok = !!ov && ov.classList.contains('show');
+    win.document.body.dispatchEvent(new win.DragEvent('dragend', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    return ok;
+  });
+  add('打开链接弹窗可用', function(){
+    win.openUrlModal();
+    var m = win.document.getElementById('urlModal');
+    var ok = !!m && m.classList.contains('show') && !!win.document.getElementById('openUrlInput');
+    win.closeUrlModal();
+    return ok;
+  });
+  add('非法链接提示', function(){
+    var i = win.document.getElementById('openUrlInput');
+    i.value = 'not a url';
+    win.submitOpenUrl();
+    var txt = win.document.getElementById('toast').textContent || '';
+    return /无效|Invalid/.test(txt);
+  });
+  // 放在最后：会切换活动标签，不影响前面基于 TEST_MD 的断言
+  add('标签名与工具栏文件名一致', function(){
+    win.openFileAsTab('# 命名测试\n', '命名测试.md');
+    var names = win.document.querySelectorAll('#tabList .tab-name');
+    var last = names[names.length - 1];
+    return !!last && last.textContent === '命名测试.md' && win.document.getElementById('fileName').textContent === '命名测试.md';
+  });
+  add('关于弹窗版本正确', function(){
+    win.openAboutModal();
+    var v = win.document.getElementById('aboutVersion').textContent;
+    win.closeAboutModal();
+    return v === 'v1.17.1';
+  });
+  add('重复提交同一链接只加载一次', function(){
+    var calls = 0;
+    var orig = win.loadRemoteMarkdown;
+    win.loadRemoteMarkdown = function(){ calls++; };
+    var i = win.document.getElementById('openUrlInput');
+    i.value = 'https://example.com/dedupe.md';
+    win.submitOpenUrl();
+    win.submitOpenUrl();
+    win.loadRemoteMarkdown = orig;
+    return calls === 1;
+  });
+  add('重复拖入同一文件只打开一次', function(){
+    var calls = 0;
+    var origReader = win.FileReader, origOpen = win.openFileAsTab;
+    function FakeReader(){}
+    FakeReader.prototype.readAsText = function(){ this.onload({ target: { result: '# dup' } }); };
+    win.FileReader = FakeReader;
+    win.openFileAsTab = function(){ calls++; };
+    var f = new win.File(['# dup'], 'dup.md');
+    win.loadDroppedFile(f);
+    win.loadDroppedFile(f);
+    win.FileReader = origReader;
+    win.openFileAsTab = origOpen;
+    return calls === 1;
+  });
+  add('空白标签不继承全局文件名', function(){
+    var saved = win._openedFileName;
+    win._openedFileName = '上一次打开的文件.md';
+    var label = win.tabDisplayName({ name: '', openedName: '' });
+    win._openedFileName = saved;
+    return label === win.t('unnamed');
+  });
+  add('打开文件复用空白初始标签', function(){
+    var pristine = { name: '', openedName: '', content: '', undo: [], redo: [] };
+    return win.isPristineTab(pristine) === true && win.isPristineTab({ name: 'x.md', openedName: 'x', content: '' }) === false;
+  });
+  add('标签拖动排序', function(){
+    win.createTab({ content: '# 第二标签', name: '第二标签.md' });
+    var items = win.document.querySelectorAll('#tabList .tab-item');
+    if (items.length < 2 || !win.DataTransfer || !win.DragEvent) return false;
+    var before = Array.prototype.map.call(win.document.querySelectorAll('#tabList .tab-name'), function(e){ return e.textContent; });
+    var dt = new win.DataTransfer();
+    items[0].dispatchEvent(new win.DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    var r = items[1].getBoundingClientRect();
+    var x = r.left + r.width + 1;
+    items[1].dispatchEvent(new win.DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: x }));
+    items[1].dispatchEvent(new win.DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: x }));
+    var after = Array.prototype.map.call(win.document.querySelectorAll('#tabList .tab-name'), function(e){ return e.textContent; });
+    return after[0] === before[1] && after[1] === before[0];
+  });
+
+  add('本地图片相对路径解析', function(){
+    var tab = win._activeTab();
+    if (!tab) return false;
+    var savedAssets = tab.assets, savedDir = tab.assetDir;
+    var url = 'blob:test-local-image';
+    tab.assets = { byPath: {}, byName: {}, count: 1 };
+    tab.assets.byPath['user manual/images/pic.png'] = url;
+    tab.assets.byName['pic.png'] = url;
+    tab.assetDir = 'user manual';
+    var r1 = win.resolveLocalAssetRef(tab, 'images/pic.png') === url;      // 目录 + 相对引用
+    var r2 = win.resolveLocalAssetRef(tab, './images/pic.png') === url;    // ./ 前缀
+    var r3 = win.resolveLocalAssetRef(tab, 'pic.png') === url;             // 文件名兜底
+    var r4 = win.resolveLocalAssetRef(tab, 'IMAGES/PIC.PNG') === url;      // 大小写
+    var r5 = win.resolveLocalAssetRef(tab, 'https://example.com/x.png') === null; // 外链不劫持
+    var r6 = win.resolveLocalAssetRef(tab, 'nope.png') === null;
+    tab.assets = savedAssets; tab.assetDir = savedDir;
+    return r1 && r2 && r3 && r4 && r5 && r6;
+  });
+  add('预览渲染改写本地图片引用', function(){
+    var tab = win._activeTab();
+    if (!tab) return false;
+    var savedEditor = win.editor.value, savedAssets = tab.assets, savedDir = tab.assetDir;
+    var url = 'blob:test-render-image';
+    tab.assets = { byPath: {}, byName: {}, count: 1 };
+    tab.assets.byPath['user manual/images/pic2.png'] = url;
+    tab.assetDir = 'user manual';
+    win.editor.value = '![本地图片](images/pic2.png)\n\n<img src="images/pic2.png" alt="html img">';
+    win.updatePreviewNow();
+    var imgs = win.document.getElementById('preview').querySelectorAll('img');
+    var ok = imgs.length >= 2;
+    for (var i = 0; i < imgs.length; i++) { if (imgs[i].getAttribute('src') !== url) ok = false; }
+    tab.assets = savedAssets; tab.assetDir = savedDir;
+    win.editor.value = savedEditor;
+    win.updatePreviewNow();
+    return ok;
+  });
+
+  add('单开文件相对图片引用检测', function(){
+    var refs = win.detectLocalImgRefs('![封面](img/00_cover.png)\n\n<img src="img/01_ui.png" alt="ui">\n\n![外链](https://example.com/x.png)\n\n![锚点](#top)\n\n正文');
+    return refs.length === 2 && refs[0] === 'img/00_cover.png' && refs[1] === 'img/01_ui.png';
+  });
+
+  var deadline = Date.now() + 12000;
+  function evaluate() {
+    var rows = [];
+    var pending = false;
+    for (var i = 0; i < checks.length; i++) {
+      var ok = false, note = '';
+      try { ok = !!checks[i].fn(); } catch (e) { ok = false; note = String(e); }
+      // 异步资源（mermaid/katex/hljs）未就绪时视为 pending 而非 fail
+      if (!ok && /mermaid|KaTeX|语言标签/.test(checks[i].name) && Date.now() < deadline) pending = true;
+      rows.push({ name: checks[i].name, ok: ok, note: note });
+    }
+    if (pending) { setTimeout(evaluate, 400); return; }
+    var pass = 0;
+    tbody.innerHTML = '';
+    rows.forEach(function(r, idx) {
+      if (r.ok) pass++;
+      var tr = document.createElement('tr');
+      tr.innerHTML = '<td>' + (idx+1) + '</td><td>' + r.name + '</td><td class="' + (r.ok?'pass':'fail') + '">' + (r.ok?'PASS':'FAIL') + '</td><td>' + (r.note || (r.ok?'':'未检测到预期 DOM')) + '</td>';
+      tbody.appendChild(tr);
+    });
+    summary.textContent = pass + ' / ' + rows.length + ' 通过';
+    summary.className = (pass === rows.length) ? 'ok' : 'bad';
+  }
+  setTimeout(evaluate, 600);
+}
+document.getElementById('rerun').addEventListener('click', function(){ document.getElementById('app').contentWindow.location.reload(); setTimeout(run, 1200); });
+document.getElementById('app').addEventListener('load', function(){ setTimeout(run, 800); });
+</script>
+</body>
+</html>
