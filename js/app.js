@@ -10,8 +10,8 @@ var toastEl = document.getElementById('toast');
 var themeLink = document.getElementById('theme-link');
 
 // 版本号单一来源：放在脚本最前面，确保任何后续初始化异常都不会让关于弹窗显示 vundefined
-var APP_VERSION = '1.17.1';
-var APP_RELEASE_DATE = '2026-12-17';
+var APP_VERSION = '1.17.2';
+var APP_RELEASE_DATE = '2026-12-27';
 
 // ===== localStorage 安全访问 =====
 // 隐私模式 / 禁用 Cookie / 配额满时 localStorage 会抛异常；顶层读取若无保护
@@ -2074,7 +2074,9 @@ function renderFootnotesInPreview() {
     var contentSpan = document.createElement('span');
     contentSpan.className = 'footnote-content';
     // 使用 marked.parse 解析脚注内容，支持 Markdown 格式
-    contentSpan.innerHTML = marked.parse(_footnoteDefinitions[id], { renderer: renderer });
+    // 脚注定义来自用户/远程文档，必须与正文走同一套清洗管线（含 iframe 白名单 + DOMPurify），
+    // 否则 <img src=x onerror="..."> 之类的 HTML 会在插入 DOM 时直接执行。
+    contentSpan.innerHTML = sanitizeMdHtml(marked.parse(_footnoteDefinitions[id], { renderer: renderer }));
     
     li.appendChild(contentSpan);
     

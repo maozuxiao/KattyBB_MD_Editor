@@ -3,6 +3,16 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!--
+  内容安全策略（CSP）
+  说明：页面含大量内联事件处理器（onclick 等）与一段内联脚本（SW 注册），
+  因此 script-src 必须保留 'unsafe-inline'，否则按钮与初始化会全部失效；
+  KaTeX / highlight.js 通过 jsDelivr / cdnjs 动态加载，故放行对应域名；
+  远程 Markdown 抓取（?file=/?url=）与直连 AI 接口需要 connect-src https:/http:，
+  Markdown 内嵌 iframe 需要 frame-src https:/http:。
+  frame-ancestors 在 <meta> 中会被浏览器忽略（仅 HTTP 响应头生效），故未在此声明。
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; img-src * data: blob:; media-src * data: blob:; connect-src 'self' https: http: data: blob:; frame-src 'self' https: http: blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'">
 <title>KattyBB Markdown Editor</title>
 <link rel="icon" type="image/svg+xml" href="assets/Markdown.svg">
 <link rel="manifest" href="manifest.json">
@@ -10,7 +20,7 @@
 <link rel="stylesheet" href="css/themes/bloom-petal.css" id="theme-link">
 <script src="js/lib/marked.min.js"></script>
 <script src="js/lib/purify.min.js"></script>
-<script src="js/site-pet.js?v=1.17.1"></script>
+<script src="js/site-pet.js?v=1.17.2"></script>
 <style>
 /* 全局基础变量：供所有主题（尤其 Blooom 暗色主题）引用，
    其 :root 依赖 --white-rgb / --black-rgb 但自身未定义，会导致相关 rgba() 声明失效 */
@@ -3199,8 +3209,8 @@ body.ai-panel-open .toc-float-btn { right: 360px; }
     </div>
     <div class="about-version-row">
       <span class="about-ver-label" id="aboutVerLabel">当前版本</span>
-      <span class="about-ver" id="aboutVersion">v1.17.1</span>
-      <span class="about-date" id="aboutDate">2026-12-17</span>
+      <span class="about-ver" id="aboutVersion">v1.17.2</span>
+      <span class="about-date" id="aboutDate">2026-12-27</span>
     </div>
     <div class="about-features" id="aboutFeatures"></div>
     <div class="about-notes-title" id="aboutNotesTitle">本次更新</div>
@@ -3329,10 +3339,10 @@ body.ai-panel-open .toc-float-btn { right: 360px; }
 
 <script src="js/lib/turndown.js"></script>
 <script src="js/lib/turndown-plugin-gfm.js"></script>
-<script src="js/app.js?v=1.17.1"></script>
-<script src="js/ai-bridge.js?v=1.17.1"></script>
-<script src="js/ai-diff.js?v=1.17.1"></script>
-<script src="js/ai.js?v=1.17.1"></script>
+<script src="js/app.js?v=1.17.2"></script>
+<script src="js/ai-bridge.js?v=1.17.2"></script>
+<script src="js/ai-diff.js?v=1.17.2"></script>
+<script src="js/ai.js?v=1.17.2"></script>
 <script>
 // PWA 安装能力仅对 http(s) 生效；file:// 下跳过，避免控制台报错
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
