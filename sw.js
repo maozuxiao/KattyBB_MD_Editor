@@ -1,24 +1,24 @@
 /* KattyBB Markdown Editor - app shell only */
-var CACHE_NAME = 'kattybb-shell-v1.18.1';
+var CACHE_NAME = 'kattybb-shell-v1.19.0';
 
 var SHELL = [
   './',
   './index.html',
-  './manifest.json',
+  './manifest.json?v=1.19.0',
   './assets/Markdown.svg',
-  './assets/icon-192.png',
-  './assets/icon-512.png',
-  './assets/icon-maskable-512.png',
+  './assets/icon-192.png?v=1.19.0',
+  './assets/icon-512.png?v=1.19.0',
+  './assets/icon-maskable-512.png?v=1.19.0',
   './css/themes/bloom-petal.css',
   './js/lib/marked.min.js',
   './js/lib/purify.min.js',
   './js/lib/turndown.js',
   './js/lib/turndown-plugin-gfm.js',
-  './js/site-pet.js?v=1.18.1',
-  './js/app.js?v=1.18.1',
-  './js/ai-bridge.js?v=1.18.1',
-  './js/ai-diff.js?v=1.18.1',
-  './js/ai.js?v=1.18.1'
+  './js/site-pet.js?v=1.19.0',
+  './js/app.js?v=1.19.0',
+  './js/ai-bridge.js?v=1.19.0',
+  './js/ai-diff.js?v=1.19.0',
+  './js/ai.js?v=1.19.0'
 ];
 
 self.addEventListener('install', function(event) {

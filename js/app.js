@@ -10,7 +10,7 @@ var toastEl = document.getElementById('toast');
 var themeLink = document.getElementById('theme-link');
 
 // 版本号单一来源：放在脚本最前面，确保任何后续初始化异常都不会让关于弹窗显示 vundefined
-var APP_VERSION = '1.18.1';
+var APP_VERSION = '1.19.0';
 var APP_RELEASE_DATE = '2026-12-28';
 
 // ===== localStorage 安全访问 =====
