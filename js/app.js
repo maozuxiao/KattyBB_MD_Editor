@@ -10,8 +10,8 @@ var toastEl = document.getElementById('toast');
 var themeLink = document.getElementById('theme-link');
 
 // 版本号单一来源：放在脚本最前面，确保任何后续初始化异常都不会让关于弹窗显示 vundefined
-var APP_VERSION = '1.17.2';
-var APP_RELEASE_DATE = '2026-12-27';
+var APP_VERSION = '1.18.0';
+var APP_RELEASE_DATE = '2026-12-28';
 
 // ===== localStorage 安全访问 =====
 // 隐私模式 / 禁用 Cookie / 配额满时 localStorage 会抛异常；顶层读取若无保护
@@ -368,6 +368,14 @@ var i18n = {
     contentCleared: '内容已清空',
     noContent: '编辑器中没有内容',
     htmlExported: 'HTML 文件已导出',
+    htmlExportedEmbedded: 'HTML 文件已导出（内嵌 {n} 张本地图片）',
+    htmlExportedEmbedPartial: 'HTML 已导出，但 {fail} 张本地图片内嵌失败（成功 {ok} 张，失败项保留原地址）',
+    exportEmbedImagesBtn: 'HTML 内嵌本地图片',
+    exportEmbedImagesTitle: '导出 HTML 时将本地图片以 Base64 内嵌为单文件（文件会变大）；关闭后沿用原行为',
+    exportEmbedStateOn: '开',
+    exportEmbedStateOff: '关',
+    exportEmbedImagesOn: 'HTML 导出将内嵌本地图片',
+    exportEmbedImagesOff: 'HTML 导出不再内嵌本地图片',
     wordExported: 'Word 文件已导出',
     mdSaved: '.md 文件已保存',
     dropFileHint: '请拖入 .md 或 .txt 文件',
@@ -396,10 +404,10 @@ var i18n = {
     aboutFeatureExport: 'HTML / PDF / Word 导出',
     aboutFeatureRemote: '远程文档阅读',
     aboutFeatureEmbed: '网页嵌入',
-    aboutNote1: '新增「打开文件夹」：目录内 .md 开标签，图片按相对路径随文档加载',
-    aboutNote2: '拖放支持整个文件夹；「打开文件」多选支持 .md 与图片混选',
-    aboutNote3: '相对路径图片引用（Markdown 与 HTML img）在预览中直接渲染',
-    aboutNote4: '单开文件检测到本地图片引用时，提示改用「打开文件夹」加载',
+    aboutNote1: '「导出 HTML」新增「HTML 内嵌本地图片」开关：本地文件夹图片转为 Base64 内嵌，单文件即可离线查看与分享',
+    aboutNote2: '开关位于「导出 / 保存」菜单，默认开启并记住偏好；关闭后保持原有导出行为',
+    aboutNote3: '支持 Markdown 与 HTML img 引用的本地图片，同一图片去重转换，导出完成提示会报告内嵌数量',
+    aboutNote4: '版本号与 Service Worker 缓存同步升级到 v1.18.0，刷新即可获取新功能',
     exportMenu: '导出 / 保存当前文档',
     exportMenuBtn: '导出 / 保存',
     newTab: '新建文档',
@@ -584,6 +592,14 @@ var i18n = {
     contentCleared: 'Content cleared',
     noContent: 'Editor is empty',
     htmlExported: 'HTML file exported',
+    htmlExportedEmbedded: 'HTML exported with {n} local image(s) embedded',
+    htmlExportedEmbedPartial: 'HTML exported, but {fail} local image(s) failed to embed ({ok} embedded)',
+    exportEmbedImagesBtn: 'Embed local images in HTML',
+    exportEmbedImagesTitle: 'Convert local images to Base64 data URLs when exporting HTML (larger single file); off keeps the previous behavior',
+    exportEmbedStateOn: 'On',
+    exportEmbedStateOff: 'Off',
+    exportEmbedImagesOn: 'Local images will be embedded in exported HTML',
+    exportEmbedImagesOff: 'Local images will not be embedded in exported HTML',
     wordExported: 'Word file exported',
     mdSaved: '.md file saved',
     dropFileHint: 'Please drop a .md or .txt file',
@@ -612,10 +628,10 @@ var i18n = {
     aboutFeatureExport: 'HTML / PDF / Word export',
     aboutFeatureRemote: 'Remote docs',
     aboutFeatureEmbed: 'Web embeds',
-    aboutNote1: 'New "Open Folder": .md files in the folder open as tabs with images loaded by relative path',
-    aboutNote2: 'Drag & drop a whole folder; multi-select open accepts .md mixed with images',
-    aboutNote3: 'Relative-path image references (Markdown and HTML img) render in preview',
-    aboutNote4: 'Guidance toast when a single opened file references local images it cannot load',
+    aboutNote1: 'New "Embed local images in HTML" toggle: local folder images become Base64 data URLs so exported HTML is a portable single file',
+    aboutNote2: 'The toggle lives in the Export / Save menu, is on by default and remembered; turn it off to keep the previous behavior',
+    aboutNote3: 'Handles local images referenced from Markdown and HTML img, deduplicates conversion, and reports the embedded count in the export toast',
+    aboutNote4: 'Version and Service Worker cache bumped to v1.18.0 — refresh to pick up the new build',
     exportMenu: 'Export / save the current document',
     exportMenuBtn: 'Export / Save',
     newTab: 'New document',
@@ -785,6 +801,7 @@ function applyLang() {
   }
   var exportHTMLLabel = document.getElementById('exportHTMLLabel');
   if (exportHTMLLabel) exportHTMLLabel.textContent = t('exportHTMLBtn');
+  applyExportEmbedImagesUI();
   var printPDFLabel = document.getElementById('printPDFLabel');
   if (printPDFLabel) printPDFLabel.textContent = t('printPDFBtn');
   var exportWordLabel = document.getElementById('exportWordLabel');
@@ -3850,6 +3867,97 @@ function getExportExtraCSS() {
   ].join('\n');
 }
 
+// ===== 导出 HTML：本地图片内嵌开关 =====
+// 本地文件夹图片在预览 DOM 里是 blob: URL（见 applyLocalAssetImages），只在当前页面会话内有效，
+// 直接写进导出的 HTML 会导致离线打开全部裂图。开启本开关后，导出前把预览副本里的 blob: 图片
+// 读成 data: URL（Base64）内嵌；关闭则保持原行为。开关状态持久化到 localStorage。
+var HTML_EMBED_IMAGES_KEY = 'kattybb-html-embed-images';
+var _htmlEmbedImages = storeGet(HTML_EMBED_IMAGES_KEY) !== 'false'; // 默认开启
+var _assetMimeByExt = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp',
+  bmp: 'image/bmp', svg: 'image/svg+xml', ico: 'image/x-icon', avif: 'image/avif'
+};
+
+function applyExportEmbedImagesUI() {
+  var item = document.getElementById('exportItemEmbedImages');
+  if (item) {
+    item.classList.toggle('checked', _htmlEmbedImages);
+    item.title = t('exportEmbedImagesTitle');
+    item.setAttribute('aria-checked', _htmlEmbedImages ? 'true' : 'false');
+  }
+  var label = document.getElementById('exportEmbedImagesLabel');
+  if (label) label.textContent = t('exportEmbedImagesBtn');
+  var state = document.getElementById('exportEmbedImagesState');
+  if (state) state.textContent = _htmlEmbedImages ? t('exportEmbedStateOn') : t('exportEmbedStateOff');
+}
+
+function toggleExportEmbedImages() {
+  _htmlEmbedImages = !_htmlEmbedImages;
+  storeSet(HTML_EMBED_IMAGES_KEY, _htmlEmbedImages ? 'true' : 'false');
+  applyExportEmbedImagesUI();
+  showToast(t(_htmlEmbedImages ? 'exportEmbedImagesOn' : 'exportEmbedImagesOff'));
+}
+
+// blob URL -> data URL。File.type 缺失时按原始文件名扩展名补 MIME，避免 data:application/octet-stream 无法显示。
+function blobUrlToDataUrl(blobUrl, fallbackName) {
+  return fetch(blobUrl).then(function (res) {
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.blob();
+  }).then(function (blob) {
+    if (!blob.type || blob.type === 'application/octet-stream') {
+      var ext = String(fallbackName || '').split('.').pop().toLowerCase();
+      if (_assetMimeByExt[ext]) blob = new Blob([blob], { type: _assetMimeByExt[ext] });
+    }
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () { resolve(String(reader.result || '')); };
+      reader.onerror = function () { reject(reader.error || new Error('read failed')); };
+      reader.readAsDataURL(blob);
+    });
+  });
+}
+
+/**
+ * 把导出副本里的本地图片（blob: src）替换为内嵌 data: URL。
+ * 只转换 blob: 图片（本地资源表），远程 http(s) 与已是 data: 的图片保持不动；
+ * 同一 URL 只转换一次，失败的图片保留原 src 并计入 failed。
+ */
+function embedLocalImagesForExport(root, tab) {
+  if (!root) return Promise.resolve({ ok: 0, failed: 0 });
+  var urlToName = {};
+  if (tab && tab.assets) {
+    Object.keys(tab.assets.byPath || {}).forEach(function (k) { urlToName[tab.assets.byPath[k]] = k; });
+    Object.keys(tab.assets.byName || {}).forEach(function (k) { if (!urlToName[tab.assets.byName[k]]) urlToName[tab.assets.byName[k]] = k; });
+  }
+  var imgs = root.querySelectorAll('img[src]');
+  var targets = [];
+  for (var i = 0; i < imgs.length; i++) {
+    var src = imgs[i].getAttribute('src') || '';
+    if (!/^blob:/i.test(src)) continue;
+    if (targets.indexOf(src) === -1) targets.push(src);
+  }
+  if (!targets.length) return Promise.resolve({ ok: 0, failed: 0 });
+  return Promise.all(targets.map(function (url) {
+    return blobUrlToDataUrl(url, urlToName[url]).then(function (dataUrl) {
+      return { url: url, dataUrl: dataUrl, ok: true };
+    }).catch(function () {
+      return { url: url, ok: false };
+    });
+  })).then(function (results) {
+    var map = {};
+    var ok = 0;
+    var failed = 0;
+    results.forEach(function (r) {
+      if (r.ok && r.dataUrl) { map[r.url] = r.dataUrl; ok++; } else { failed++; }
+    });
+    for (var j = 0; j < imgs.length; j++) {
+      var s = imgs[j].getAttribute('src') || '';
+      if (map[s]) imgs[j].setAttribute('src', map[s]);
+    }
+    return { ok: ok, failed: failed };
+  });
+}
+
 // ===== 导出 HTML =====
 async function exportHTML() {
   var content = editor.value.trim();
@@ -3860,7 +3968,14 @@ async function exportHTML() {
   var cssContent = await collectAllStyles();
   // 直接使用预览区已渲染的 HTML（包含 mermaid SVG、代码高亮等）
   fixInternalAnchors(preview);
-  var htmlContent = preview.innerHTML;
+  var exportRoot = preview;
+  var embedStats = null;
+  if (_htmlEmbedImages) {
+    // 在预览副本上改写 src，避免污染当前预览 DOM；等转换完成后统一取 htmlContent
+    exportRoot = preview.cloneNode(true);
+    embedStats = await embedLocalImagesForExport(exportRoot, _activeTab());
+  }
+  var htmlContent = exportRoot.innerHTML;
 
   // 当前主题对应的 CSS 文件（与预览区加载的是同一份），用于导出 HTML 中追加 <link>：
   // 关键：解析成【绝对 URL】（基于当前 index.html 的 location），而不是相对路径。
@@ -4152,7 +4267,13 @@ ${IMG_LIGHTBOX_SCRIPT}
     '<link rel="stylesheet" href="' + _themeCssFile + '">\n<\/head>\n<body>\n<div id="write" class="markdown-body">\n' + htmlContent + '\n<\/div>\n' + tocUI + widthUI + footnoteScript + exportUIScript + '\n<\/body>\n<\/html>';
 
   downloadBlob(htmlDoc, getExportName('.html'), 'text/html;charset=utf-8');
-  showToast(t('htmlExported'));
+  if (embedStats && embedStats.failed > 0) {
+    showToast(t('htmlExportedEmbedPartial').replace('{ok}', embedStats.ok).replace('{fail}', embedStats.failed));
+  } else if (embedStats && embedStats.ok > 0) {
+    showToast(t('htmlExportedEmbedded').replace('{n}', embedStats.ok));
+  } else {
+    showToast(t('htmlExported'));
+  }
 }
 
 // ===== 打印 / 导出 PDF =====
