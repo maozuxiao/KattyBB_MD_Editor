@@ -10,7 +10,7 @@ var toastEl = document.getElementById('toast');
 var themeLink = document.getElementById('theme-link');
 
 // 版本号单一来源：放在脚本最前面，确保任何后续初始化异常都不会让关于弹窗显示 vundefined
-var APP_VERSION = '1.18.0';
+var APP_VERSION = '1.18.1';
 var APP_RELEASE_DATE = '2026-12-28';
 
 // ===== localStorage 安全访问 =====
@@ -370,12 +370,11 @@ var i18n = {
     htmlExported: 'HTML 文件已导出',
     htmlExportedEmbedded: 'HTML 文件已导出（内嵌 {n} 张本地图片）',
     htmlExportedEmbedPartial: 'HTML 已导出，但 {fail} 张本地图片内嵌失败（成功 {ok} 张，失败项保留原地址）',
-    exportEmbedImagesBtn: 'HTML 内嵌本地图片',
-    exportEmbedImagesTitle: '导出 HTML 时将本地图片以 Base64 内嵌为单文件（文件会变大）；关闭后沿用原行为',
-    exportEmbedStateOn: '开',
-    exportEmbedStateOff: '关',
+    exportEmbedOn: '内嵌',
+    exportEmbedOff: '原样',
+    exportEmbedImagesTitle: 'HTML 内嵌本地图片：导出 HTML 时将本地图片以 Base64 内嵌为单文件（文件会变大）；“原样”沿用原行为',
     exportEmbedImagesOn: 'HTML 导出将内嵌本地图片',
-    exportEmbedImagesOff: 'HTML 导出不再内嵌本地图片',
+    exportEmbedImagesOff: 'HTML 导出保持原样（不内嵌本地图片）',
     wordExported: 'Word 文件已导出',
     mdSaved: '.md 文件已保存',
     dropFileHint: '请拖入 .md 或 .txt 文件',
@@ -407,7 +406,7 @@ var i18n = {
     aboutNote1: '「导出 HTML」新增「HTML 内嵌本地图片」开关：本地文件夹图片转为 Base64 内嵌，单文件即可离线查看与分享',
     aboutNote2: '开关位于「导出 / 保存」菜单，默认开启并记住偏好；关闭后保持原有导出行为',
     aboutNote3: '支持 Markdown 与 HTML img 引用的本地图片，同一图片去重转换，导出完成提示会报告内嵌数量',
-    aboutNote4: '版本号与 Service Worker 缓存同步升级到 v1.18.0，刷新即可获取新功能',
+    aboutNote4: '版本号与 Service Worker 缓存同步升级，刷新即可获取最新功能',
     exportMenu: '导出 / 保存当前文档',
     exportMenuBtn: '导出 / 保存',
     newTab: '新建文档',
@@ -594,12 +593,11 @@ var i18n = {
     htmlExported: 'HTML file exported',
     htmlExportedEmbedded: 'HTML exported with {n} local image(s) embedded',
     htmlExportedEmbedPartial: 'HTML exported, but {fail} local image(s) failed to embed ({ok} embedded)',
-    exportEmbedImagesBtn: 'Embed local images in HTML',
-    exportEmbedImagesTitle: 'Convert local images to Base64 data URLs when exporting HTML (larger single file); off keeps the previous behavior',
-    exportEmbedStateOn: 'On',
-    exportEmbedStateOff: 'Off',
+    exportEmbedOn: 'Embed',
+    exportEmbedOff: 'As-is',
+    exportEmbedImagesTitle: 'Embed local images in HTML: convert local images to Base64 data URLs when exporting HTML (larger single file); As-is keeps the previous behavior',
     exportEmbedImagesOn: 'Local images will be embedded in exported HTML',
-    exportEmbedImagesOff: 'Local images will not be embedded in exported HTML',
+    exportEmbedImagesOff: 'Local images will not be embedded in exported HTML (As-is)',
     wordExported: 'Word file exported',
     mdSaved: '.md file saved',
     dropFileHint: 'Please drop a .md or .txt file',
@@ -631,7 +629,7 @@ var i18n = {
     aboutNote1: 'New "Embed local images in HTML" toggle: local folder images become Base64 data URLs so exported HTML is a portable single file',
     aboutNote2: 'The toggle lives in the Export / Save menu, is on by default and remembered; turn it off to keep the previous behavior',
     aboutNote3: 'Handles local images referenced from Markdown and HTML img, deduplicates conversion, and reports the embedded count in the export toast',
-    aboutNote4: 'Version and Service Worker cache bumped to v1.18.0 — refresh to pick up the new build',
+    aboutNote4: 'Version and Service Worker cache are bumped together — refresh to pick up the latest build',
     exportMenu: 'Export / save the current document',
     exportMenuBtn: 'Export / Save',
     newTab: 'New document',
@@ -3879,23 +3877,36 @@ var _assetMimeByExt = {
 };
 
 function applyExportEmbedImagesUI() {
-  var item = document.getElementById('exportItemEmbedImages');
-  if (item) {
-    item.classList.toggle('checked', _htmlEmbedImages);
-    item.title = t('exportEmbedImagesTitle');
-    item.setAttribute('aria-checked', _htmlEmbedImages ? 'true' : 'false');
+  var onBtn = document.getElementById('exportEmbedOn');
+  var offBtn = document.getElementById('exportEmbedOff');
+  if (onBtn) {
+    onBtn.classList.toggle('active', _htmlEmbedImages);
+    onBtn.setAttribute('aria-pressed', _htmlEmbedImages ? 'true' : 'false');
+    onBtn.textContent = t('exportEmbedOn');
   }
-  var label = document.getElementById('exportEmbedImagesLabel');
-  if (label) label.textContent = t('exportEmbedImagesBtn');
-  var state = document.getElementById('exportEmbedImagesState');
-  if (state) state.textContent = _htmlEmbedImages ? t('exportEmbedStateOn') : t('exportEmbedStateOff');
+  if (offBtn) {
+    offBtn.classList.toggle('active', !_htmlEmbedImages);
+    offBtn.setAttribute('aria-pressed', !_htmlEmbedImages ? 'true' : 'false');
+    offBtn.textContent = t('exportEmbedOff');
+  }
+  var sw = document.getElementById('exportEmbedSwitch');
+  if (sw) {
+    sw.title = t('exportEmbedImagesTitle');
+    sw.setAttribute('aria-label', t('exportEmbedImagesTitle'));
+  }
 }
 
-function toggleExportEmbedImages() {
-  _htmlEmbedImages = !_htmlEmbedImages;
+function setExportEmbedImages(enabled) {
+  enabled = !!enabled;
+  if (_htmlEmbedImages === enabled) return;
+  _htmlEmbedImages = enabled;
   storeSet(HTML_EMBED_IMAGES_KEY, _htmlEmbedImages ? 'true' : 'false');
   applyExportEmbedImagesUI();
   showToast(t(_htmlEmbedImages ? 'exportEmbedImagesOn' : 'exportEmbedImagesOff'));
+}
+
+function toggleExportEmbedImages() {
+  setExportEmbedImages(!_htmlEmbedImages);
 }
 
 // blob URL -> data URL。File.type 缺失时按原始文件名扩展名补 MIME，避免 data:application/octet-stream 无法显示。

@@ -20,7 +20,7 @@
 <link rel="stylesheet" href="css/themes/bloom-petal.css" id="theme-link">
 <script src="js/lib/marked.min.js"></script>
 <script src="js/lib/purify.min.js"></script>
-<script src="js/site-pet.js?v=1.18.0"></script>
+<script src="js/site-pet.js?v=1.18.1"></script>
 <style>
 /* 全局基础变量：供所有主题（尤其 Blooom 暗色主题）引用，
    其 :root 依赖 --white-rgb / --black-rgb 但自身未定义，会导致相关 rgba() 声明失效 */
@@ -758,6 +758,41 @@ body.toolbar-collapsed .toolbar-collapse-btn svg { transform: rotate(180deg); }
   margin-right: 2px;
 }
 .fmt-item:not(.checked) .fmt-item-text { padding-left: 18px; }
+/* 导出 HTML 右侧：本地图片内嵌方式分段开关（内嵌 / 原样） */
+.export-embed-switch {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  padding: 1px;
+  gap: 1px;
+  border: 1px solid var(--border, rgba(0,0,0,0.12));
+  border-radius: 999px;
+  background: var(--surface, #f5f2f1);
+  overflow: hidden;
+  user-select: none;
+  cursor: default;
+}
+.export-embed-opt {
+  border: 0;
+  background: transparent;
+  color: var(--muted, #a89a9f);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 4px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.export-embed-opt:hover { color: var(--text, #443a3e); }
+.export-embed-opt.active {
+  background: var(--text, #334155);
+  color: var(--bg, #fff);
+}
+.export-embed-opt.active:hover { color: var(--bg, #fff); }
+.export-embed-opt:focus-visible { outline: 2px solid var(--accent, #e8859b); outline-offset: 1px; }
 
 .fmt-menu-sep { height: 1px; background: var(--border, rgba(0,0,0,0.08)); margin: 4px 6px; }
 
@@ -2511,7 +2546,7 @@ body.ai-panel-open .toc-float-btn { right: 360px; }
 /* ---- 导出下拉按钮（v1.15.0 收纳导出/保存/打印） ---- */
 #exportMenuBtn .fmt-arrow { width: 12px; height: 12px; opacity: .6; transition: transform .15s ease; }
 #exportMenuBtn.open .fmt-arrow { transform: rotate(180deg); }
-#exportMenu { min-width: 200px; }
+#exportMenu { min-width: 236px; }
 
 /* ---- 多文档标签栏（v1.15.0） ---- */
 .tab-bar {
@@ -2727,15 +2762,13 @@ body.ai-panel-open .toc-float-btn { right: 360px; }
     <div class="fmt-menu" id="exportMenu">
       <div class="fmt-item" id="exportItemSaveMD" onclick="saveMarkdown(); closeAllFmtMenus()" title="保存为 .md 文件">
         <span class="fmt-item-text"><svg width="14" height="14" viewBox="0 0 20 20" fill="none"><path d="M4 2h8.5L16 5.5V17a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M12 2v4h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 11l2 2 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="saveMDLabel">保存 .md</span></span>
-        <span class="fmt-item-key">Ctrl+S</span>
       </div>
       <div class="fmt-item" id="exportItemHTML" onclick="exportHTML(); closeAllFmtMenus()" title="导出为 HTML 文件">
         <span class="fmt-item-text"><svg width="14" height="14" viewBox="0 0 20 20" fill="none"><path d="M10 2v10m0 0 3.5-3.5M10 12 6.5 8.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 14v2.5C3 17.33 3.67 18 4.5 18h11c.83 0 1.5-.67 1.5-1.5V14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="exportHTMLLabel">导出 HTML</span></span>
-        <span class="fmt-item-key"></span>
-      </div>
-      <div class="fmt-item checked" id="exportItemEmbedImages" role="menuitemcheckbox" aria-checked="true" onclick="toggleExportEmbedImages()" title="导出 HTML 时将本地图片以 Base64 内嵌为单文件（文件会变大）；关闭后沿用原行为">
-        <span class="fmt-item-text"><span id="exportEmbedImagesLabel">HTML 内嵌本地图片</span></span>
-        <span class="fmt-item-key" id="exportEmbedImagesState">开</span>
+        <span class="export-embed-switch" id="exportEmbedSwitch" role="group" aria-label="HTML 内嵌本地图片" title="HTML 内嵌本地图片：导出 HTML 时将本地图片以 Base64 内嵌为单文件（文件会变大）；“原样”沿用原行为" onclick="event.stopPropagation()">
+          <button type="button" class="export-embed-opt active" id="exportEmbedOn" aria-pressed="true" onclick="setExportEmbedImages(true)">内嵌</button>
+          <button type="button" class="export-embed-opt" id="exportEmbedOff" aria-pressed="false" onclick="setExportEmbedImages(false)">原样</button>
+        </span>
       </div>
       <div class="fmt-item" id="exportItemWord" onclick="exportWord(); closeAllFmtMenus()" title="导出为 Word 文件">
         <span class="fmt-item-text"><svg width="14" height="14" viewBox="0 0 20 20" fill="none"><text x="3" y="15" font-size="14" font-weight="bold" fill="currentColor" font-family="sans-serif">W</text></svg><span id="exportWordLabel">导出 Word</span></span>
@@ -2801,7 +2834,7 @@ body.ai-panel-open .toc-float-btn { right: 360px; }
   <button class="toolbar-logo" id="aboutBtn" type="button" onclick="openAboutModal()" title="关于 KattyBB">
     <svg class="brand-cat" width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M4 4l3.6 2.7a8.6 8.6 0 0 1 8.8 0L20 4v7.5a8 8 0 0 1-16 0z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="9" cy="11" r="1.1" fill="currentColor"/><circle cx="15" cy="11" r="1.1" fill="currentColor"/><path d="M10.8 14.2h2.4l-1.2 1.5z" fill="currentColor"/></svg>
     <span class="brand-name"><em>Katty</em>BB</span>
-    <span class="brand-ver" id="brandVerChip">v1.18.0</span>
+    <span class="brand-ver" id="brandVerChip">v1.18.1</span>
   </button>
 
   <!-- 工具栏收起/展开。必须是 .toolbar 的最后一个直接子元素：
@@ -3213,7 +3246,7 @@ body.ai-panel-open .toc-float-btn { right: 360px; }
     </div>
     <div class="about-version-row">
       <span class="about-ver-label" id="aboutVerLabel">当前版本</span>
-      <span class="about-ver" id="aboutVersion">v1.18.0</span>
+      <span class="about-ver" id="aboutVersion">v1.18.1</span>
       <span class="about-date" id="aboutDate">2026-12-28</span>
     </div>
     <div class="about-features" id="aboutFeatures"></div>
@@ -3343,10 +3376,10 @@ body.ai-panel-open .toc-float-btn { right: 360px; }
 
 <script src="js/lib/turndown.js"></script>
 <script src="js/lib/turndown-plugin-gfm.js"></script>
-<script src="js/app.js?v=1.18.0"></script>
-<script src="js/ai-bridge.js?v=1.18.0"></script>
-<script src="js/ai-diff.js?v=1.18.0"></script>
-<script src="js/ai.js?v=1.18.0"></script>
+<script src="js/app.js?v=1.18.1"></script>
+<script src="js/ai-bridge.js?v=1.18.1"></script>
+<script src="js/ai-diff.js?v=1.18.1"></script>
+<script src="js/ai.js?v=1.18.1"></script>
 <script>
 // PWA 安装能力仅对 http(s) 生效；file:// 下跳过，避免控制台报错
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
